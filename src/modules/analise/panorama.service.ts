@@ -14,6 +14,17 @@ export function consultaPanoramaSql(userId:number,inicio:Date|null,fim:Date,deta
       SELECT DISTINCT ON (c.compra_id) c.compra_id,c.contexto_id,c.respostas
       FROM public.tb_compra_contexto_revisao c JOIN elegiveis p ON p.compra_id=c.compra_id
       WHERE c.usuario_id=${userId} ORDER BY c.compra_id,c.revisao DESC
+    ), decisoes AS MATERIALIZED (
+      SELECT DISTINCT ON (e.compra_id,e.tipo) e.compra_id,e.tipo,e.dados
+      FROM public.tb_compra_evento e JOIN elegiveis p ON p.compra_id=e.compra_id
+      WHERE e.usuario_id=${userId} AND e.compra_item_id IS NULL
+        AND e.tipo IN ('CLASSIFICACAO','RESPOSTA_ANALISE') AND NOT e.anulado
+        AND NOT EXISTS (
+          SELECT 1 FROM public.tb_compra_evento c
+          WHERE c.usuario_id=e.usuario_id AND c.compra_id=e.compra_id
+            AND c.corrige_evento_id=e.evento_id
+        )
+      ORDER BY e.compra_id,e.tipo,e.revisao DESC
     ), itens AS MATERIALIZED (
       SELECT i.compra_id,bool_or(ic.planejamento='NAO') AS item_nao_planejado,
         bool_or(ic.planejamento IN ('SIM','NAO','PARCIALMENTE')) AS item_conhecido
@@ -28,10 +39,15 @@ export function consultaPanoramaSql(userId:number,inicio:Date|null,fim:Date,deta
         c.respostas->>'necessidadeInesperada' AS necessidade,
         c.respostas->>'momento' AS momento,
         c.respostas->>'autopercepcaoImpulsividade' AS autopercepcao,
+        classificacao.dados->>'classificacao' IN ('IMPULSIVA','NAO_IMPULSIVA')
+          OR (resposta.dados->>'resposta'='CONCORDO' AND resposta.dados->'confirmarImpulsiva'='true'::jsonb)
+          AS percepcaoEmEvento,
         coalesce(i.item_nao_planejado,false) AS item_nao_planejado,
         coalesce(i.item_conhecido,false) AS item_conhecido
       FROM elegiveis p LEFT JOIN contextos c ON c.compra_id=p.compra_id
       LEFT JOIN itens i ON i.compra_id=p.compra_id
+      LEFT JOIN decisoes classificacao ON classificacao.compra_id=p.compra_id AND classificacao.tipo='CLASSIFICACAO'
+      LEFT JOIN decisoes resposta ON resposta.compra_id=p.compra_id AND resposta.tipo='RESPOSTA_ANALISE'
     ), medidas AS (
       SELECT v.codigo,count(*) FILTER (WHERE v.valido)::int AS validos,
         count(*) FILTER (WHERE v.valido AND v.condicao)::int AS condicao
@@ -65,7 +81,7 @@ export function consultaPanoramaSql(userId:number,inicio:Date|null,fim:Date,deta
       'comContexto',count(*) FILTER (WHERE planejamento IN ('SIM','NAO','PARCIALMENTE') OR promocao IN ('SIM','NAO')
         OR necessidade IN ('SIM','NAO') OR momento IN ('ANTECIPADA','ADIADA','NO_MOMENTO_PREVISTO')
         OR autopercepcao IN ('SIM','NAO') OR item_conhecido)::int,
-      'comAutopercepcao',count(*) FILTER (WHERE autopercepcao IN ('SIM','NAO'))::int,
+      'comAutopercepcao',count(*) FILTER (WHERE autopercepcao IN ('SIM','NAO') OR percepcaoEmEvento)::int,
       'valoresValidos',count(compra_valor)::int,
       'totalCentavos',coalesce(sum(round(compra_valor*100)),0),
       'categoriasValidas',(SELECT count(DISTINCT i.compra_id)::int FROM public.tb_compra_item i JOIN elegiveis p ON p.compra_id=i.compra_id

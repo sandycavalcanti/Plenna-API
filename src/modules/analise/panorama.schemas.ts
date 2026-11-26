@@ -32,6 +32,6 @@ export const agregadoPanoramaSchema = z.object({
   categorias:z.array(z.object({nome:z.string(),compras:n}).strict()).max(5),
   diasSemana:z.array(z.object({dia:z.number().int().min(0).max(6),compras:n}).strict()).max(7),
   categoriasValidas:n, valoresValidos:n,totalCentavos:n,
-}).strict().refine(v=>v.comAutopercepcao<=v.comContexto && [v.comContexto,v.comAutopercepcao,v.categoriasValidas,v.valoresValidos,
+}).strict().refine(v=>[v.comContexto,v.comAutopercepcao,v.categoriasValidas,v.valoresValidos,
   ...v.sinais.map(s=>s.validos),...v.relacoes.map(s=>s.validos),...v.categorias.map(c=>c.compras)].every(n=>n<=v.universo));
 export type AgregadoPanorama = z.infer<typeof agregadoPanoramaSchema>;

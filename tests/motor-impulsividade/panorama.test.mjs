@@ -91,6 +91,52 @@ test('última revisão remove respostas antigas; avaliação persistida não é 
   const d=await ler();assert.equal(d.comContexto,0);assert.equal(d.sinais.find(s=>s.codigo==='PROMOCAO').validos,0);assert.equal(queryCount,1);
 });
 
+test('autopercepção reúne declarações vigentes da compra sem duplicar fontes ou itens',async()=>{
+  fixtures.compras=[compra(1),compra(2),compra(3),compra(4),compra(5,{compra_classificacao:'IMPULSIVA'})];
+  const resumo=async (contexto,percepcao)=>{
+    for(const detalhes of ['0','1']) {
+      const d=await ler({mes:'2026-10',detalhes});
+      assert.equal(d.universo,5);
+      assert.equal(d.comContexto,contexto);
+      assert.equal(d.comAutopercepcao,percepcao);
+    }
+  };
+  const resposta=(id,compraId,valor,confirmarImpulsiva=false)=>
+    evento(id,compraId,'RESPOSTA_ANALISE',{resposta:valor,confirmarImpulsiva});
+  const classificacao=(id,compraId,valor,extra)=>evento(id,compraId,'CLASSIFICACAO',{classificacao:valor},extra);
+  fixtures.itens=[10,11].map(compra_item_id=>({compra_id:1,compra_item_id,compra_item_ativo:1}));
+  await resumo(0,0);
+  fixtures.contextos=[contexto(1,{autopercepcaoImpulsividade:'NAO'})];
+  await resumo(1,1);
+  fixtures.eventos=[resposta(1,2,'CONCORDO',true)];
+  await resumo(1,2);
+  fixtures.eventos.push(classificacao(2,3,'NAO_IMPULSIVA'));
+  await resumo(1,3);
+  fixtures.eventos.push(resposta(3,1,'CONCORDO',true),classificacao(4,1,'IMPULSIVA'));
+  await resumo(1,3);
+  fixtures.eventos.push(resposta(5,2,'DISCORDO'),resposta(6,4,'CONCORDO'));
+  await resumo(1,2);
+  fixtures.eventos.push(resposta(7,2,'CONCORDO',true),classificacao(8,3,'IMPULSIVA'));
+  await resumo(1,3);
+  fixtures.eventos.push(resposta(9,2,'NAO_SEI'),classificacao(10,3,'PREFIRO_NAO_CLASSIFICAR'));
+  fixtures.contextos.push(contexto(1,{},2));
+  await resumo(0,1);
+  fixtures.eventos.push(resposta(11,1,'NAO_SEI'),classificacao(12,1,'IMPULSIVA',{anulado:true,corrige_evento_id:4}));
+  await resumo(0,0);
+});
+
+test('eventos de autopercepção respeitam elegibilidade e escopo da compra e do usuário',async()=>{
+  fixtures.compras=[compra(1),compra(2),compra(3),compra(4,{usuario_id:8}),
+    compra(5,{compra_horario:'2026-09-05T12:00:00Z'}),compra(6,{compra_status:'IGNORADA'})];
+  fixtures.eventos=[2,3,4,5,6].map(id=>evento(id,id,'CLASSIFICACAO',{classificacao:'IMPULSIVA'}));
+  fixtures.eventos.push(evento(7,1,'CLASSIFICACAO',{classificacao:'IMPULSIVA'},{usuario_id:8}),
+    evento(8,1,'CLASSIFICACAO',{classificacao:'IMPULSIVA'},{compra_item_id:10}),
+    evento(9,2,'OCULTACAO',{oculto:true},{compra_item_id:20}),evento(10,3,'CANCELAMENTO'));
+  const d=await ler();
+  assert.equal(d.universo,1);
+  assert.equal(d.comAutopercepcao,0);
+});
+
 test('releituras em novembro refletem edições de outubro, fontes tardias e elegibilidade sem mover compras',async()=>{
   fixtures.compras=[compra(1)];
   fixtures.categorias=[{categoria_id:1,categoria_nome:'Outros'},{categoria_id:2,categoria_nome:'Personalizada'}];
