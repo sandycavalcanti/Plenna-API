@@ -12,4 +12,12 @@ test('cada aplicativo do catálogo canônico é aceito pelo lookup do sync', () 
 
 test('package desconhecido não é autorizado', () => {
   assert.equal(encontrarAplicativoCompra('com.exemplo.loja'), undefined);
+  assert.equal(encontrarAplicativoCompra('com.taxis99'), undefined);
+});
+
+test('o catálogo preserva os apps anteriores e cabe no lote atual do RF017', () => {
+  assert.equal(APLICATIVOS_COMPRA.length, 30);
+  for (const id of ['com.shopee.br', 'com.mercadolibre', 'com.zzkko', 'br.com.brainweb.ifood', 'br.com.petz']) {
+    assert.ok(encontrarAplicativoCompra(id), id);
+  }
 });

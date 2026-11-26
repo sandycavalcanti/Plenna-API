@@ -84,7 +84,7 @@ export class UsageService {
       const canonical=req.snapshots.map(canonicalSnapshot).sort().join('\n');
       return this.receipt(tx,account,`${account}:batch:${req.batchId}`,canonical,async()=>{
         const now=this.clock().toISOString(), results:SnapshotResponse['results']=[];
-        const {APLICATIVOS_COMPRA}=await import('../tempo-uso/aplicativos-compra.catalog.js');
+        const {APLICATIVOS_COMPRA_SNAPSHOT_V1}=await import('../tempo-uso/aplicativos-compra.catalog.js');
         for(const s of req.snapshots){
           const a=s.associationId===lockedAssociation.id?lockedAssociation:await tx.association(s.associationId);
           if(!a||a.accountId!==account||a.installationId!==lockedAssociation.installationId)throw new UsageMonitoringError('ASSOCIATION_NOT_FOUND',404);
@@ -93,7 +93,7 @@ export class UsageService {
           const eligible=eligibleInterval({association:a,authorization:grant,context,
             validation:{associationId:a.id,accountId:account,installationId:a.installationId,timezone:a.timezone,at:a.validatedAt,sessionId:context.sessionId},
             localDate:s.localDate,sourceAvailableFrom:a.eligibleFrom,recoveryPreviousDays:RECOVERY_DAYS});
-          assertSnapshotEligible(s,a,eligible,now,{version:1,packages:APLICATIVOS_COMPRA.map(a=>a.packageId)});
+          assertSnapshotEligible(s,a,eligible,now,{version:1,packages:APLICATIVOS_COMPRA_SNAPSHOT_V1.map(a=>a.packageId)});
           const key=`${a.id}/${s.localDate}`, previous=await tx.snapshot(key), fingerprint=this.hash(canonicalSnapshot(s));
           let status:SnapshotResponse['results'][number]['status'];
           if(previous&&s.revision<previous.revision)status='STALE';

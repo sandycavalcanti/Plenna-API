@@ -4,8 +4,8 @@ import { MonitoringService } from '../../src/modules/monitoramento/service.js';
 import { accessKey } from '../../src/modules/monitoramento/model.js';
 import { memoryMonitoring } from './monitoramento.memory.js';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,secret='a'.repeat(64),installation=id(1),session=id(2);
-async function fixture(){
-  const db=memoryMonitoring();let now=new Date('2026-11-06T12:00:00Z'),counter=100;
+async function fixture(start = '2026-11-06T12:00:00Z'){
+  const db=memoryMonitoring();let now=new Date(start),counter=100;
   const service=new MonitoringService(db.repository,()=>now,()=>id(counter++));
   const request={schemaVersion:3,installationId:installation,sessionId:session,expectedContextId:null,timezone:'America/Sao_Paulo',activate:true};
   const challenge=await service.prepare(7,request,secret);
@@ -16,6 +16,23 @@ async function fixture(){
   const body={schemaVersion:3,installationId:installation,sessionId:session,contextId:ready.contextId,collectionId:ready.collectionId,observations:[observation]};
   return {db,service,request,body,ready,prepare,observation};
 }
+test('expanded catalog supports a full three-day batch and preserves registered time', async () => {
+  const h = await fixture('2026-11-04T12:00:00Z');
+  const catalog = h.ready.catalog!;
+  assert.equal(catalog.length, 30);
+  assert.ok(catalog.some(app => app.packageId === 'br.com.brainweb.ifood' && app.nomeApp === 'iFood'));
+  assert.ok(!catalog.some(app => app.packageId === 'com.taxis99'));
+  const observations = h.ready.windows!.flatMap(({ localDate, start, end }) => catalog.map(({ packageId }) => ({
+    ...h.observation, localDate, interval: { start, end }, packageId, accesses: [],
+    durationMs: localDate === '2026-11-06' && packageId === 'br.com.brainweb.ifood' ? 60000 : 0,
+  })));
+  assert.equal(observations.length, 90);
+  const result = await h.service.ingest(7, { ...h.body, observations }, secret);
+  assert.equal(result.results.length, observations.length);
+  const summary = await h.service.summary(7, '2026-11');
+  assert.equal(summary.summary.totalRegisteredMs, 60000);
+  assert.equal(summary.observations.length, observations.length);
+});
 test('effect idempotence: lost response does not insert or update twice',async()=>{const h=await fixture();await h.service.ingest(7,h.body,secret);const writes=h.db.state().writes;const replay=await h.service.ingest(7,h.body,secret);assert.equal(replay.results[0].status,'DUPLICATE');assert.equal(h.db.state().writes,writes);assert.equal(h.db.state().accesses.get('1')?.length,1);});
 test('new preparation fences a previous capture even if no daily value changed',async()=>{const h=await fixture();await h.prepare();await assert.rejects(h.service.ingest(7,h.body,secret),/STALE_COLLECTION/);});
 test('expired events cannot erase a valid total',async()=>{const h=await fixture();await h.service.ingest(7,h.body,secret);await assert.rejects(h.service.ingest(7,{...h.body,observations:[{...h.observation,expectedVersion:1,durationMs:0,accesses:[]}]},secret),/CORRECTION_EVIDENCE/);assert.equal(h.db.state().days.get('1')?.duration,600000);});

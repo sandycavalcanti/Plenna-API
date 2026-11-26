@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { APLICATIVOS_COMPRA } from '../../src/modules/tempo-uso/aplicativos-compra.catalog.ts';
 
 const require = createRequire(import.meta.url);
 const root = new URL('../../', import.meta.url);
@@ -81,11 +82,7 @@ test('authenticated catalog returns exactly the official contract without Prisma
   const { get, calls, authorization } = await setup();
   assert.deepEqual(await get('/aplicativos', authorization), {
     status: 200,
-    body: { versao: 1, aplicativos: [
-      { packageId: 'com.shopee.br', nomeApp: 'Shopee' },
-      { packageId: 'com.mercadolibre', nomeApp: 'Mercado Livre' },
-      { packageId: 'com.zzkko', nomeApp: 'SHEIN' },
-    ] },
+    body: { versao: 1, aplicativos: APLICATIVOS_COMPRA },
   });
   assert.equal(calls.length, 0);
 });
