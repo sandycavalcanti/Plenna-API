@@ -133,6 +133,7 @@ export type UsageContribution = {
   installationId: string | null;
   interval: Interval | null;
   registeredSeconds: number;
+  exactZero?: boolean;
 };
 export function consolidateSources(accountId: number, rows: UsageContribution[]) {
   if (!Number.isSafeInteger(accountId) || accountId <= 0) throw new Error('INVALID_ACCOUNT');
@@ -184,7 +185,10 @@ export function consolidateSources(accountId: number, rows: UsageContribution[])
     return false;
   };
   // Cada contribuição representa uma janela; seus aplicativos já foram somados.
-  const ambiguous = legacyOverlap || sourceOverlap(legacy) || sourceOverlap(v2);
+  // A reading with exactly zero measured milliseconds cannot double-count usage.
+  // Keep it in totals and in cross-source checks. Rounded seconds are insufficient.
+  const v2Overlap = sourceOverlap(v2.filter(row => !(row.exactZero === true && row.registeredSeconds === 0)));
+  const ambiguous = legacyOverlap || sourceOverlap(legacy) || v2Overlap;
   const sum = (group: UsageContribution[]) => {
     const total = group.reduce((n, r) => n + r.registeredSeconds, 0);
     if (!Number.isSafeInteger(total)) throw new Error('TOTAL_OVERFLOW');
@@ -192,7 +196,7 @@ export function consolidateSources(accountId: number, rows: UsageContribution[])
   };
   return {
     legacyRegisteredSeconds: !legacy.length || sourceOverlap(legacy) ? null : sum(legacy),
-    v2RegisteredSeconds: !v2.length || sourceOverlap(v2) ? null : sum(v2),
+    v2RegisteredSeconds: !v2.length || v2Overlap ? null : sum(v2),
     consolidatedSeconds: !selected.length || ambiguous ? null : sum(selected),
     availability: !selected.length ? 'NO_DATA' as const : ambiguous ? 'AMBIGUOUS' as const : 'PARTIAL' as const,
     installationCount: new Set(v2.map(r => r.installationId)).size,

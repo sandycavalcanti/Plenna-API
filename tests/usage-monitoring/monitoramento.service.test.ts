@@ -48,6 +48,21 @@ test('cursor pagination remains account-scoped and unknown durations remain null
 test('failed second observation rolls back every write in the batch',async()=>{const h=await fixture();await assert.rejects(h.service.ingest(7,{...h.body,observations:[h.observation,{...h.observation,packageId:'outside.catalog'}]},secret),/SNAPSHOT_NOT_ELIGIBLE/);assert.equal(h.db.state().days.size,0);assert.equal(h.db.state().accesses.size,0);});
 test('different apps in one daily window sum without false overlap; exclusion is not zero',async()=>{const h=await fixture();await h.service.ingest(7,{...h.body,observations:[h.observation,{...h.observation,packageId:'com.shopee.br'}]},secret);const read=await h.service.summary(7,'2026-11');assert.equal(read.summary.totalRegisteredSeconds,1200);assert.equal(read.summary.availability,'PARTIAL');await h.service.delete(7,{schemaVersion:2,operationId:id(9),target:{kind:'ACCOUNT'},scope:{kind:'PERIOD',interval:h.observation.interval,packageIds:null}});const deleted=await h.service.summary(7,'2026-11');assert.equal(deleted.summary.totalRegisteredSeconds,null);assert.equal(deleted.installations[0].registeredSeconds,null);});
 test('overlapping legacy snapshots remain ambiguous instead of being summed twice',async()=>{const h=await fixture();const row={tempo_uso_id:1,tempo_uso_nome:'SHEIN',tempo_uso_package_id:'com.zzkko',tempo_uso_inicio:new Date(h.observation.interval.start),tempo_uso_fim:new Date(h.observation.interval.end),tempo_uso_data_local:new Date('2026-11-06T00:00:00Z'),tempo_uso_data:null,tempo_uso_duracao_segundos:600,tempo_uso_minutos:10};h.db.state().legacy.push(row,{...row,tempo_uso_id:2});const read=await h.service.summary(7,'2026-11');assert.equal(read.summary.availability,'AMBIGUOUS');assert.equal(read.summary.totalRegisteredSeconds,null);assert.equal(read.summary.sourceTotals.legacyRegisteredSeconds,null);});
+test('overlapping v3 contexts with exact zero preserve measured use, but subsecond overlap is ambiguous', async () => {
+  const h = await fixture();
+  await h.service.ingest(7, h.body, secret);
+  const days = h.db.state().days;
+  const original = days.get('1')!;
+  days.set('2', { ...original, id: '2', context: id(999), duration: 0 });
+  const read = await h.service.summary(7, '2026-11');
+  assert.equal(read.summary.availability, 'PARTIAL');
+  assert.equal(read.summary.totalRegisteredMs, 600000);
+  assert.equal(read.observations.length, 2);
+  days.set('2', { ...days.get('2')!, duration: 299 });
+  const overlap = await h.service.summary(7, '2026-11');
+  assert.equal(overlap.summary.availability, 'AMBIGUOUS');
+  assert.equal(overlap.summary.totalRegisteredMs, null);
+});
 
 
 test('Galaxy lock: distinct interval keys, no lock gap, resumption is not an independent opening',async()=>{
