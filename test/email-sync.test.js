@@ -35,6 +35,34 @@ test.afterEach(() => { prisma.$transaction = transactionStub; });
 const { env } = await import('../dist/src/lib/env.js');
 const { PaymentMethodResolver } = await import('../dist/src/modules/forma-pagamento/payment-method.resolver.js');
 
+function purchaseTransactionClient({ paymentMethod = null, categoryCount = 0, ...overrides }) {
+  return {
+    tb_propaganda: prisma.tb_propaganda,
+    tb_integracao: prisma.tb_integracao,
+    tb_forma_pagamento: { findUnique: async () => paymentMethod },
+    tb_categoria: { count: async () => categoryCount },
+    tb_compra_item: {
+      deleteMany: async () => ({}),
+      createMany: async () => ({}),
+    },
+    tb_compra_evento: {
+      findFirst: async () => null,
+      findMany: async () => [],
+      create: async () => ({}),
+    },
+    tb_usuario: {
+      findFirst: async () => ({ usuario_meta_valor_compra: null }),
+    },
+    $queryRaw: async () => [],
+    tb_metricas: {
+      findFirst: async () => null,
+      update: async () => ({}),
+      create: async () => ({}),
+    },
+    ...overrides,
+  };
+}
+
 function fakeResponse() {
   return {
     statusCode: 200,
@@ -594,15 +622,7 @@ test('PUT de compra pendente com valor nulo pode alterar outros campos sem confi
 
   prisma.tb_compra.findFirst = async () => current;
   prisma.$transaction = async (cb) =>
-    cb({
-      tb_propaganda: prisma.tb_propaganda,
-      tb_integracao: prisma.tb_integracao,
-      tb_forma_pagamento: {
-        findUnique: async () => null,
-      },
-      tb_categoria: {
-        count: async () => 0,
-      },
+    cb(purchaseTransactionClient({
       tb_compra: {
         findFirst: async () => current,
         findMany: async () => [],
@@ -618,21 +638,7 @@ test('PUT de compra pendente com valor nulo pode alterar outros campos sem confi
         createMany: async () => ({}),
         findMany: async () => [],
       },
-      tb_compra_evento: {
-        findFirst: async () => null,
-        findMany: async () => [],
-        create: async () => ({}),
-      },
-      tb_usuario: {
-        findFirst: async () => ({ usuario_meta_valor_compra: null }),
-      },
-      $queryRaw: async () => [],
-      tb_metricas: {
-        findFirst: async () => null,
-        update: async () => ({}),
-        create: async () => ({}),
-      },
-    });
+    }));
   prisma.tb_compra.update = async ({ data }) => {
     current = { ...current, ...data };
     return current;
@@ -1321,15 +1327,8 @@ test('transição de compra impede caminhos inválidos', async () => {
   };
   prisma.tb_compra.findFirst = async () => current;
   prisma.$transaction = async (cb) =>
-    cb({
-      tb_propaganda: prisma.tb_propaganda,
-      tb_integracao: prisma.tb_integracao,
-      tb_forma_pagamento: {
-        findUnique: async () => ({ forma_pagamento_id: 1 }),
-      },
-      tb_categoria: {
-        count: async () => 0,
-      },
+    cb(purchaseTransactionClient({
+      paymentMethod: { forma_pagamento_id: 1 },
       tb_compra: {
         findFirst: async () => current,
         findMany: async () => [],
@@ -1339,25 +1338,7 @@ test('transição de compra impede caminhos inválidos', async () => {
         },
         create: async () => current,
       },
-      tb_compra_item: {
-        deleteMany: async () => ({}),
-        createMany: async () => ({}),
-      },
-      tb_compra_evento: {
-        findFirst: async () => null,
-        findMany: async () => [],
-        create: async () => ({}),
-      },
-      tb_usuario: {
-        findFirst: async () => ({ usuario_meta_valor_compra: null }),
-      },
-      $queryRaw: async () => [],
-      tb_metricas: {
-        findFirst: async () => null,
-        update: async () => ({}),
-        create: async () => ({}),
-      },
-    });
+    }));
   prisma.tb_compra.update = async ({ data }) => {
     current = { ...current, ...data };
     return current;
@@ -1401,15 +1382,8 @@ test('confirmação recalcula métricas e retorna compra confirmada', async () =
 
   prisma.tb_compra.findFirst = async () => current;
   prisma.$transaction = async (cb) =>
-    cb({
-      tb_propaganda: prisma.tb_propaganda,
-      tb_integracao: prisma.tb_integracao,
-      tb_forma_pagamento: {
-        findUnique: async () => ({ forma_pagamento_id: 1 }),
-      },
-      tb_categoria: {
-        count: async () => 0,
-      },
+    cb(purchaseTransactionClient({
+      paymentMethod: { forma_pagamento_id: 1 },
       tb_compra: {
         findFirst: async () => current,
         update: async ({ data }) => {
@@ -1419,25 +1393,7 @@ test('confirmação recalcula métricas e retorna compra confirmada', async () =
         findMany: async () => [],
         create: async () => current,
       },
-      tb_compra_item: {
-        deleteMany: async () => ({}),
-        createMany: async () => ({}),
-      },
-      tb_compra_evento: {
-        findFirst: async () => null,
-        findMany: async () => [],
-        create: async () => ({}),
-      },
-      tb_usuario: {
-        findFirst: async () => ({ usuario_meta_valor_compra: null }),
-      },
-      $queryRaw: async () => [],
-      tb_metricas: {
-        findFirst: async () => null,
-        update: async () => ({}),
-        create: async () => ({}),
-      },
-    });
+    }));
   prisma.tb_compra.update = async ({ data }) => {
     current = { ...current, ...data };
     return current;
@@ -1485,15 +1441,9 @@ test('compra pendente com valor nulo pode ser confirmada quando items definem va
 
   prisma.tb_compra.findFirst = async () => current;
   prisma.$transaction = async (cb) =>
-    cb({
-      tb_propaganda: prisma.tb_propaganda,
-      tb_integracao: prisma.tb_integracao,
-      tb_forma_pagamento: {
-        findUnique: async () => ({ forma_pagamento_id: 1 }),
-      },
-      tb_categoria: {
-        count: async () => 2,
-      },
+    cb(purchaseTransactionClient({
+      paymentMethod: { forma_pagamento_id: 1 },
+      categoryCount: 2,
       tb_compra: {
         findFirst: async () => current,
         update: async ({ data }) => {
@@ -1508,21 +1458,7 @@ test('compra pendente com valor nulo pode ser confirmada quando items definem va
         createMany: async () => ({}),
         findMany: async () => [],
       },
-      tb_compra_evento: {
-        findFirst: async () => null,
-        findMany: async () => [],
-        create: async () => ({}),
-      },
-      tb_usuario: {
-        findFirst: async () => ({ usuario_meta_valor_compra: null }),
-      },
-      $queryRaw: async () => [],
-      tb_metricas: {
-        findFirst: async () => null,
-        update: async () => ({}),
-        create: async () => ({}),
-      },
-    });
+    }));
   prisma.tb_compra.update = async ({ data }) => {
     current = { ...current, ...data };
     return current;
@@ -1575,15 +1511,8 @@ test('edicao de compra confirmada recalcula métricas do mês antigo e novo', as
 
   prisma.tb_compra.findFirst = async () => current;
   prisma.$transaction = async (cb) =>
-    cb({
-      tb_propaganda: prisma.tb_propaganda,
-      tb_integracao: prisma.tb_integracao,
-      tb_forma_pagamento: {
-        findUnique: async () => ({ forma_pagamento_id: 1 }),
-      },
-      tb_categoria: {
-        count: async () => 0,
-      },
+    cb(purchaseTransactionClient({
+      paymentMethod: { forma_pagamento_id: 1 },
       tb_compra: {
         findFirst: async () => current,
         update: async ({ data }) => {
@@ -1598,21 +1527,7 @@ test('edicao de compra confirmada recalcula métricas do mês antigo e novo', as
         createMany: async () => ({}),
         findMany: async () => [],
       },
-      tb_compra_evento: {
-        findFirst: async () => null,
-        findMany: async () => [],
-        create: async () => ({}),
-      },
-      tb_usuario: {
-        findFirst: async () => ({ usuario_meta_valor_compra: null }),
-      },
-      $queryRaw: async () => [],
-      tb_metricas: {
-        findFirst: async () => null,
-        update: async () => ({}),
-        create: async () => ({}),
-      },
-    });
+    }));
   prisma.tb_compra.update = async ({ data }) => {
     current = { ...current, ...data };
     return current;
