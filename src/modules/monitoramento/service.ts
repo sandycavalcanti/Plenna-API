@@ -501,7 +501,8 @@ export class MonitoringService {
             start: previous.interval.start < interval.start ? previous.interval.start : interval.start,
             end: previous.interval.end > interval.end ? previous.interval.end : interval.end
           } : interval,
-          registeredSeconds: (previous?.registeredSeconds ?? 0) + known.reduce((n, a) => n + a.durationSeconds!, 0)
+          registeredSeconds: (previous?.registeredSeconds ?? 0) + known.reduce((n, a) => n + a.durationSeconds!, 0),
+          exactZero: (previous?.exactZero ?? true) && known.every(a => a.durationMs === 0)
         });
       }
       const legacyGroups = new Map<string, UsageContribution & {

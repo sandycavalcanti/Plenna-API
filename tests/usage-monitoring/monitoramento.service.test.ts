@@ -4,8 +4,8 @@ import { MonitoringService } from '../../src/modules/monitoramento/service.js';
 import { accessKey } from '../../src/modules/monitoramento/model.js';
 import { memoryMonitoring } from './monitoramento.memory.js';
 const id=(n:number)=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,secret='a'.repeat(64),installation=id(1),session=id(2);
-async function fixture(){
-  const db=memoryMonitoring();let now=new Date('2026-11-06T12:00:00Z'),counter=100;
+async function fixture(start = '2026-11-06T12:00:00Z'){
+  const db=memoryMonitoring();let now=new Date(start),counter=100;
   const service=new MonitoringService(db.repository,()=>now,()=>id(counter++));
   const request={schemaVersion:3,installationId:installation,sessionId:session,expectedContextId:null,timezone:'America/Sao_Paulo',activate:true};
   const challenge=await service.prepare(7,request,secret);
@@ -16,6 +16,23 @@ async function fixture(){
   const body={schemaVersion:3,installationId:installation,sessionId:session,contextId:ready.contextId,collectionId:ready.collectionId,observations:[observation]};
   return {db,service,request,body,ready,prepare,observation};
 }
+test('expanded catalog supports a full three-day batch and preserves registered time', async () => {
+  const h = await fixture('2026-11-04T12:00:00Z');
+  const catalog = h.ready.catalog!;
+  assert.equal(catalog.length, 30);
+  assert.ok(catalog.some(app => app.packageId === 'br.com.brainweb.ifood' && app.nomeApp === 'iFood'));
+  assert.ok(!catalog.some(app => app.packageId === 'com.taxis99'));
+  const observations = h.ready.windows!.flatMap(({ localDate, start, end }) => catalog.map(({ packageId }) => ({
+    ...h.observation, localDate, interval: { start, end }, packageId, accesses: [],
+    durationMs: localDate === '2026-11-06' && packageId === 'br.com.brainweb.ifood' ? 60000 : 0,
+  })));
+  assert.equal(observations.length, 90);
+  const result = await h.service.ingest(7, { ...h.body, observations }, secret);
+  assert.equal(result.results.length, observations.length);
+  const summary = await h.service.summary(7, '2026-11');
+  assert.equal(summary.summary.totalRegisteredMs, 60000);
+  assert.equal(summary.observations.length, observations.length);
+});
 test('effect idempotence: lost response does not insert or update twice',async()=>{const h=await fixture();await h.service.ingest(7,h.body,secret);const writes=h.db.state().writes;const replay=await h.service.ingest(7,h.body,secret);assert.equal(replay.results[0].status,'DUPLICATE');assert.equal(h.db.state().writes,writes);assert.equal(h.db.state().accesses.get('1')?.length,1);});
 test('new preparation fences a previous capture even if no daily value changed',async()=>{const h=await fixture();await h.prepare();await assert.rejects(h.service.ingest(7,h.body,secret),/STALE_COLLECTION/);});
 test('expired events cannot erase a valid total',async()=>{const h=await fixture();await h.service.ingest(7,h.body,secret);await assert.rejects(h.service.ingest(7,{...h.body,observations:[{...h.observation,expectedVersion:1,durationMs:0,accesses:[]}]},secret),/CORRECTION_EVIDENCE/);assert.equal(h.db.state().days.get('1')?.duration,600000);});
@@ -31,6 +48,21 @@ test('cursor pagination remains account-scoped and unknown durations remain null
 test('failed second observation rolls back every write in the batch',async()=>{const h=await fixture();await assert.rejects(h.service.ingest(7,{...h.body,observations:[h.observation,{...h.observation,packageId:'outside.catalog'}]},secret),/SNAPSHOT_NOT_ELIGIBLE/);assert.equal(h.db.state().days.size,0);assert.equal(h.db.state().accesses.size,0);});
 test('different apps in one daily window sum without false overlap; exclusion is not zero',async()=>{const h=await fixture();await h.service.ingest(7,{...h.body,observations:[h.observation,{...h.observation,packageId:'com.shopee.br'}]},secret);const read=await h.service.summary(7,'2026-11');assert.equal(read.summary.totalRegisteredSeconds,1200);assert.equal(read.summary.availability,'PARTIAL');await h.service.delete(7,{schemaVersion:2,operationId:id(9),target:{kind:'ACCOUNT'},scope:{kind:'PERIOD',interval:h.observation.interval,packageIds:null}});const deleted=await h.service.summary(7,'2026-11');assert.equal(deleted.summary.totalRegisteredSeconds,null);assert.equal(deleted.installations[0].registeredSeconds,null);});
 test('overlapping legacy snapshots remain ambiguous instead of being summed twice',async()=>{const h=await fixture();const row={tempo_uso_id:1,tempo_uso_nome:'SHEIN',tempo_uso_package_id:'com.zzkko',tempo_uso_inicio:new Date(h.observation.interval.start),tempo_uso_fim:new Date(h.observation.interval.end),tempo_uso_data_local:new Date('2026-11-06T00:00:00Z'),tempo_uso_data:null,tempo_uso_duracao_segundos:600,tempo_uso_minutos:10};h.db.state().legacy.push(row,{...row,tempo_uso_id:2});const read=await h.service.summary(7,'2026-11');assert.equal(read.summary.availability,'AMBIGUOUS');assert.equal(read.summary.totalRegisteredSeconds,null);assert.equal(read.summary.sourceTotals.legacyRegisteredSeconds,null);});
+test('overlapping v3 contexts with exact zero preserve measured use, but subsecond overlap is ambiguous', async () => {
+  const h = await fixture();
+  await h.service.ingest(7, h.body, secret);
+  const days = h.db.state().days;
+  const original = days.get('1')!;
+  days.set('2', { ...original, id: '2', context: id(999), duration: 0 });
+  const read = await h.service.summary(7, '2026-11');
+  assert.equal(read.summary.availability, 'PARTIAL');
+  assert.equal(read.summary.totalRegisteredMs, 600000);
+  assert.equal(read.observations.length, 2);
+  days.set('2', { ...days.get('2')!, duration: 299 });
+  const overlap = await h.service.summary(7, '2026-11');
+  assert.equal(overlap.summary.availability, 'AMBIGUOUS');
+  assert.equal(overlap.summary.totalRegisteredMs, null);
+});
 
 
 test('Galaxy lock: distinct interval keys, no lock gap, resumption is not an independent opening',async()=>{

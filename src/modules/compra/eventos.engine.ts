@@ -60,10 +60,12 @@ export function validarEventoFinanceiro(
   rows: EventoRegistro[],
   compra: {
     valorCentavos: number | null;
+    dataCompraDeclarada?: string;
     itens: {
       id: number;
       quantidade: number | null;
       valorUnitarioCentavos: number;
+      valorLinhaCentavos?: number;
     }[];
   },
   now: Date,
@@ -92,23 +94,33 @@ export function validarEventoFinanceiro(
   if (data.tipo === 'CLASSIFICACAO' && data.itemId)
     throw new AppError('A classificação é da compra inteira', 400);
   if (data.tipo === 'REEMBOLSO' && !data.anulado) {
-    const previous = current
-      .filter((e) => e.tipo === 'REEMBOLSO')
-      .reduce(
-        (n, e) =>
-          n + Number((e.dados as { valorCentavos: number }).valorCentavos),
-        0,
-      );
+    if (data.dataEfetiva && compra.dataCompraDeclarada && data.dataEfetiva < compra.dataCompraDeclarada)
+      throw new AppError('A data do reembolso não pode ser anterior à data da compra', 422);
+    const refunds = current.filter((e) => e.tipo === 'REEMBOLSO');
+    const refundTotal = (events: EventoRegistro[]) => events.reduce(
+      (total, event) => total + Number((event.dados as { valorCentavos: number }).valorCentavos),
+      0,
+    );
     if (compra.valorCentavos === null)
       throw new AppError(
         'Informe o valor da compra antes de registrar reembolso',
         422,
       );
-    if (previous + data.valorCentavos > compra.valorCentavos)
+    if (refundTotal(refunds) + data.valorCentavos > compra.valorCentavos)
       throw new AppError(
         'Os reembolsos ultrapassam o valor registrado da compra',
         422,
       );
+    if (data.itemId !== undefined) {
+      const item = compra.itens.find((candidate) => candidate.id === data.itemId)!;
+      const ceiling = item.quantidade === null
+        ? item.valorLinhaCentavos
+        : new Prisma.Decimal(item.valorUnitarioCentavos).mul(item.quantidade).toDecimalPlaces(0).toNumber();
+      if (ceiling === undefined)
+        throw new AppError('O valor total deste item não está comprovado. Registre o reembolso na compra.', 422);
+      if (refundTotal(refunds.filter((event) => event.compra_item_id === item.id)) + data.valorCentavos > ceiling)
+        throw new AppError('O reembolso supera o valor registrado do item', 422);
+    }
   }
   if (
     (data.tipo === 'DEVOLUCAO' || data.tipo === 'CANCELAMENTO') &&

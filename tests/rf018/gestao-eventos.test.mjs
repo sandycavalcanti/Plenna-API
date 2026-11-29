@@ -56,6 +56,32 @@ test('refunds require evidence and cannot exceed original purchase; cancellation
   assert.equal(resumirEventos(events).reembolsadoCentavos, 0);
   assert.equal(resumirEventos(events).cancelamentos, 1);
 });
+test('item refunds accept a recorded line total without inventing quantity and respect the remaining purchase balance', () => {
+  const manual = {
+    ...purchase,
+    itens: purchase.itens.map(item => item.id === 11 ? { ...item, valorLinhaCentavos: 2000 } : item),
+  };
+  const input = body({ tipo: 'REEMBOLSO', itemId: 11, valorCentavos: 2000 });
+  validarEventoFinanceiro(input, [], manual, now);
+  assert.throws(() => validarEventoFinanceiro(input, [], purchase, now), /total deste item/);
+  assert.throws(() => validarEventoFinanceiro({ ...input, valorCentavos: 2001 }, [], manual, now), /valor registrado do item/);
+  const itemRefund = row(1, 'REEMBOLSO', { valorCentavos: 1500 }, { compra_item_id: 11 });
+  assert.throws(() => validarEventoFinanceiro(input, [itemRefund], manual, now), /valor registrado do item/);
+  validarEventoFinanceiro({ ...input, corrigeEventoId: 1 }, [itemRefund], manual, now);
+  const wholeRefund = row(2, 'REEMBOLSO', { valorCentavos: 9000 });
+  assert.throws(() => validarEventoFinanceiro(input, [wholeRefund], manual, now), /valor registrado da compra/);
+});
+test('refund dates compare only against a documented purchase day and preserve same-day and undated refunds', () => {
+  const dated = { ...purchase, dataCompraDeclarada: '2026-10-20' };
+  const refund = body({ tipo: 'REEMBOLSO', valorCentavos: 1000, dataEfetiva: '2026-10-19' });
+  assert.throws(() => validarEventoFinanceiro(refund, [], dated, now), /anterior à data da compra/);
+  validarEventoFinanceiro(refund, [], purchase, now);
+  validarEventoFinanceiro({ ...refund, dataEfetiva: '2026-10-20' }, [], dated, now);
+  validarEventoFinanceiro({ ...refund, dataEfetiva: null }, [], dated, now);
+  validarEventoFinanceiro({ ...refund, anulado: true, corrigeEventoId: 1 }, [
+    row(1, 'REEMBOLSO', { valorCentavos: 1000 }),
+  ], dated, now);
+});
 test('partial returns respect item scope and recorded quantity; unknown quantity is not fabricated', () => {
   validate({ tipo: 'DEVOLUCAO', itemId: 10, quantidade: 0.5 });
   assert.throws(

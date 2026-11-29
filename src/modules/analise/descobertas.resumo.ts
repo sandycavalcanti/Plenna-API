@@ -55,7 +55,7 @@ export function apresentarDescobertas(
       'FREQUENCIA',
       'REGISTRADO',
       'Compras em períodos comparáveis',
-      `${f.comprasAtual} agora · ${f.comprasAnterior} antes, em ${f.diasComparados.toLocaleString('pt-BR')} dias.`,
+      `${f.comprasAtual} no período selecionado e ${f.comprasAnterior} no anterior. Cada intervalo tem ${f.diasComparados.toLocaleString('pt-BR')} ${f.diasComparados === 1 ? 'dia' : 'dias'}.`,
       ['frequencia.comparacao'],
       1,
     );
@@ -64,7 +64,9 @@ export function apresentarDescobertas(
       'RECORRENCIAS',
       'REGISTRADO',
       'Recorrências registradas',
-      `${h.recorrencias.comprasVinculadasAtual} compra(s) vinculada(s) a recorrências neste mês.`,
+      h.recorrencias.comprasVinculadasAtual === 1
+        ? '1 compra vinculada a uma recorrência no período selecionado.'
+        : `${h.recorrencias.comprasVinculadasAtual} compras vinculadas a recorrências no período selecionado.`,
       ['recorrencias.comprasVinculadasAtual'],
       2,
     );
@@ -76,7 +78,9 @@ export function apresentarDescobertas(
       'CATEGORIAS',
       'REGISTRADO',
       'Categorias que voltaram a aparecer',
-      `${repetidas.length} categoria(s) deste mês também aparecem nos registros anteriores.`,
+      repetidas.length === 1
+        ? '1 categoria do período selecionado também aparece nos registros anteriores.'
+        : `${repetidas.length} categorias do período selecionado também aparecem nos registros anteriores.`,
       ['categorias.repeticaoObservada'],
       3,
     );
@@ -85,7 +89,7 @@ export function apresentarDescobertas(
       'PLANEJAMENTO',
       'DECLARADO',
       'Você contou sobre seus planos',
-      `${h.planejamento.contagens.SIM} planejada(s) entre ${h.planejamento.conhecidas} respostas conhecidas.`,
+      `Você indicou ${h.planejamento.contagens.SIM} ${h.planejamento.contagens.SIM === 1 ? 'compra planejada' : 'compras planejadas'} em ${h.planejamento.conhecidas} ${h.planejamento.conhecidas === 1 ? 'resposta de planejamento' : 'respostas de planejamento'}.`,
       ['planejamento.contagens', 'planejamento.conhecidas'],
       3,
     );
@@ -97,7 +101,7 @@ export function apresentarDescobertas(
       'PROMOCAO',
       'DECLARADO',
       'Influência que você informou',
-      `Promoções influenciaram ${h.influenciaPromocional.influenciaDeclarada} de ${h.influenciaPromocional.conhecidas} respostas conhecidas.`,
+      `Você indicou influência de promoção em ${h.influenciaPromocional.influenciaDeclarada} de ${h.influenciaPromocional.conhecidas} ${h.influenciaPromocional.conhecidas === 1 ? 'resposta conhecida' : 'respostas conhecidas'}.`,
       ['influenciaPromocional'],
       4,
     );
