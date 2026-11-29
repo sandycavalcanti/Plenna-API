@@ -10,7 +10,7 @@ import {
   validarEventoFinanceiro,
 } from './eventos.engine.js';
 import { CompraService, softDeleteCompra } from './compra.service.js';
-import { cents } from './financeiro.js';
+import { businessDateKey, cents } from './financeiro.js';
 import { AvaliacaoService } from '../analise/avaliacao.service.js';
 
 export async function ledgerDisponivel(tx: Prisma.TransactionClient) {
@@ -192,6 +192,11 @@ export class EventosCompraService {
           {
             valorCentavos:
               compra.compra_valor === null ? null : cents(compra.compra_valor),
+            // A data informada manualmente comprova o dia civil para a validação.
+            // E-mails e recorrências podem guardar uma data de recebimento ou previsão.
+            dataCompraDeclarada: !compra.compra_email && compra.compra_recorrencia_id === null
+              ? businessDateKey(compra.compra_horario)
+              : undefined,
             itens: compra.tb_compra_item.map((i) => ({
               id: i.compra_item_id,
               quantidade:
@@ -199,46 +204,14 @@ export class EventosCompraService {
                   ? null
                   : Number(i.compra_item_quantidade),
               valorUnitarioCentavos: cents(i.compra_item_valor),
+              // Para registros sem origem fiscal, o valor sem quantidade é o total da linha.
+              valorLinhaCentavos: !compra.compra_email && i.compra_item_quantidade === null
+                ? cents(i.compra_item_valor)
+                : undefined,
             })),
           },
           now,
         );
-        if (data.tipo === 'REEMBOLSO' && data.itemId && !data.anulado) {
-          const i = compra.tb_compra_item.find(
-            (i) => i.compra_item_id === data.itemId,
-          )!;
-          if (i.compra_item_quantidade === null)
-            throw new AppError(
-              'Não é possível confirmar o teto deste item sem sua quantidade',
-              422,
-            );
-          const total =
-            eventosVigentes(rows)
-              .filter(
-                (e) =>
-                  e.tipo === 'REEMBOLSO' &&
-                  e.compra_item_id === data.itemId &&
-                  e.evento_id !== data.corrigeEventoId,
-              )
-              .reduce(
-                (n, e) =>
-                  n +
-                  Number((e.dados as { valorCentavos: number }).valorCentavos),
-                0,
-              ) + data.valorCentavos;
-          if (
-            total >
-            cents(
-              new Prisma.Decimal(i.compra_item_valor).mul(
-                i.compra_item_quantidade,
-              ),
-            )
-          )
-            throw new AppError(
-              'O reembolso supera o valor registrado do item',
-              422,
-            );
-        }
         const {
           versaoContrato,
           operacaoId,
