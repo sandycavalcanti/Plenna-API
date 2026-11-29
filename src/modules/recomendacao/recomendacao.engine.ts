@@ -43,10 +43,10 @@ export function recomendar(raw: unknown, context: RecommendationContext = {}) {
     if (financeiro.estadoOrcamento === 'EXCEDIDO' && orcamento.estadoNoUniversoObservado === 'EXCEDIDO' && orcamento.disponibilidade !== 'INDISPONIVEL' && financeiro.orcamentoMensal !== null && financeiro.orcamentoMensal > 0 && financeiro.comprasComValor > 0 && budgetEvidence && knownEvidence.length > 0) {
       const current = orcamento.vigencia === 'ATUAL_SEM_HISTORICO';
       recommendations.push({
-        codigo: 'ACOMPANHAR_ORCAMENTO_EXCEDIDO', prioridade: 1, titulo: 'Vale acompanhar seu orçamento',
+        codigo: 'ACOMPANHAR_ORCAMENTO_EXCEDIDO', prioridade: 1, titulo: 'Como está seu orçamento?',
         mensagem: current
-          ? 'O total conhecido das compras registradas supera o orçamento mensal atualmente informado. Vale acompanhar as próximas compras com atenção; isso não comprova qual orçamento estava vigente nas compras.'
-          : 'O total conhecido das compras registradas supera o orçamento informado para o período. Vale revisar o planejamento antes dos próximos gastos.',
+          ? 'O total conhecido das compras deste período ultrapassa seu orçamento mensal atual. Que tal revisar o planejamento das próximas compras?'
+          : 'O total conhecido das compras ultrapassa o orçamento informado para este período. Que tal revisar o planejamento das próximas compras?',
         referencias: sorted([...budgetEvidence.referencias, ...knownEvidence.flatMap(e => e.referencias)]),
         limitacoes: sorted([...input.limitacoes, ...(financeiro.qualidade === 'PARCIAL' || orcamento.disponibilidade === 'PARCIAL' ? ['TOTAL_CONHECIDO_NAO_REPRESENTA_CONSUMO_COMPLETO'] : [])]),
       });
@@ -55,10 +55,10 @@ export function recomendar(raw: unknown, context: RecommendationContext = {}) {
     const excessEvidence = limiteIndividual.desvios.filter(d => d.excessoCentavos > 0).map(d => purchaseEvidence(d.compraId)).filter(e => e !== undefined);
     if (limiteIndividual.disponibilidade !== 'INDISPONIVEL' && limiteIndividual.limiteCentavos !== null && limiteIndividual.limiteCentavos > 0 && limitEvidence && excessEvidence.length > 0) {
       recommendations.push({
-        codigo: 'REVISAR_LIMITE_INDIVIDUAL', prioridade: 2, titulo: 'Que tal conferir seu limite de compra?',
+        codigo: 'REVISAR_LIMITE_INDIVIDUAL', prioridade: 2, titulo: 'Seu limite ainda faz sentido?',
         mensagem: limiteIndividual.vigencia === 'ATUAL_SEM_HISTORICO'
-          ? 'Há compras registradas com valor conhecido acima do limite individual atualmente informado. Vale conferir se esse limite ainda combina com seu planejamento atual.'
-          : 'Há compras registradas com valor conhecido acima do limite individual informado para o período. Vale conferir seu planejamento antes de novas compras.',
+          ? 'Há compras neste período com valor conhecido acima do seu limite atual. Esse valor ainda combina com seu planejamento?'
+          : 'Há compras com valor conhecido acima do limite informado para este período. Que tal revisar seu planejamento para as próximas compras?',
         referencias: sorted([...limitEvidence.referencias, ...excessEvidence.flatMap(e => e.referencias)]),
         limitacoes: sorted([...input.limitacoes, ...(limiteIndividual.disponibilidade === 'PARCIAL' ? ['COMPARACAO_RESTRITA_A_COMPRAS_COM_EVIDENCIA'] : [])]),
       });
@@ -67,46 +67,46 @@ export function recomendar(raw: unknown, context: RecommendationContext = {}) {
       .sort((a, b) => b.participacao - a.participacao || a.categoriaId - b.categoriaId)[0];
     if (expanded && category && input.indicadores.categorias.disponibilidade !== 'INDISPONIVEL' && category.compras >= 3 && category.participacao >= 0.6) {
       recommendations.push({
-        codigo: 'CONCENTRACAO_CATEGORIA', prioridade: 3, titulo: 'Observe a categoria mais presente',
-        mensagem: 'Uma categoria reúne boa parte das compras registradas no período. Vale observar se essas despesas estão alinhadas às prioridades do momento e pensar em alternativas para as próximas compras.',
+        codigo: 'CONCENTRACAO_CATEGORIA', prioridade: 3, titulo: 'Uma categoria em destaque',
+        mensagem: 'Entre as compras categorizadas neste período, uma categoria aparece com frequência. Como ela se encaixa nas suas prioridades?',
         referencias: [`categoria:${category.categoriaId}`, `compras:${category.compras}`],
         limitacoes: sorted([...input.limitacoes, ...(input.indicadores.categorias.disponibilidade === 'PARCIAL' ? ['CATEGORIAS_COM_COBERTURA_PARCIAL'] : [])]),
       });
     }
     if (expanded && input.indicadores.frequencia.disponibilidade !== 'INDISPONIVEL' && input.indicadores.frequencia.compras >= 10 && input.indicadores.frequencia.comprasPorDia >= 0.5) {
       recommendations.push({
-        codigo: 'FREQUENCIA_ELEVADA', prioridade: 4, titulo: 'Acompanhe a frequência das compras',
-        mensagem: 'Foram registradas compras em frequência elevada neste período. Uma revisão semanal pode ajudar a manter o planejamento à vista.',
+        codigo: 'FREQUENCIA_ELEVADA', prioridade: 4, titulo: 'Como foi seu ritmo de compras?',
+        mensagem: 'Você registrou compras com frequência neste período. Que tal reservar um momento da semana para revê-las?',
         referencias: [`compras:${input.indicadores.frequencia.compras}`], limitacoes: sorted(input.limitacoes),
       });
     }
     if (expanded && input.indicadores.comparacao.disponibilidade === 'DISPONIVEL' && input.indicadores.comparacao.diferenca !== null && input.indicadores.comparacao.diferenca < 0) {
       recommendations.push({
-        codigo: 'COMPARACAO_POSITIVA', prioridade: 5, titulo: 'Você registrou menos compras',
-        mensagem: 'O período tem menos compras registradas que a janela anterior comparável. Esse dado pode servir como referência para continuar acompanhando seus planos.',
+        codigo: 'COMPARACAO_POSITIVA', prioridade: 5, titulo: 'Menos compras registradas',
+        mensagem: 'O período tem menos compras registradas que o intervalo anterior comparável. Use esse dado como referência para acompanhar seus planos.',
         referencias: [`periodo:${input.periodo}`, `periodo-anterior:${input.indicadores.comparacao.periodoAnterior}`], limitacoes: sorted(input.limitacoes),
       });
     }
     if (expanded && context.comprasImpulsivas && context.comprasImpulsivas.quantidade > 0) {
       recommendations.push({
-        codigo: 'REVISAR_COMPRAS_IMPULSIVAS', prioridade: 2, titulo: 'Reflita sobre compras marcadas como impulsivas',
-        mensagem: 'Há compras classificadas como impulsivas no período. Antes de novas compras, uma pausa e a revisão das prioridades podem ajudar a decidir com mais calma.',
+        codigo: 'REVISAR_COMPRAS_IMPULSIVAS', prioridade: 2, titulo: 'Reveja suas compras classificadas',
+        mensagem: 'Há compras marcadas como impulsivas neste período. O que ajudaria a decidir com mais calma da próxima vez?',
         referencias: [`compras-impulsivas:${context.comprasImpulsivas.quantidade}`], limitacoes: sorted([...input.limitacoes, 'CLASSIFICACAO_FORNECIDA_PELO_USUARIO_OU_FLUXO_EXISTENTE']),
       });
     }
     const metaAberta = context.metas?.find((meta) => !meta.concluida && meta.valor > 0);
     if (expanded && metaAberta) {
       recommendations.push({
-        codigo: 'ATENCAO_META', prioridade: 4, titulo: 'Mantenha sua meta por perto',
-        mensagem: `A meta "${metaAberta.titulo.slice(0, 60)}" continua em andamento. Vale observar como os próximos gastos podem se encaixar no seu planejamento e qual pode ser o próximo passo.`,
+        codigo: 'ATENCAO_META', prioridade: 4, titulo: 'Sua meta segue em andamento',
+        mensagem: `Como as próximas compras podem se encaixar no plano para a meta “${metaAberta.titulo.slice(0, 60)}”?`,
         referencias: [`meta:${metaAberta.id}`], limitacoes: sorted([...input.limitacoes, 'PROGRESSO_MONETARIO_DA_META_NAO_DISPONIVEL_NESTE_CONTRATO']),
       });
     }
     const recurring = context.recorrencias?.find((item) => item.valorMensalConhecido !== null && item.valorMensalConhecido > 0);
     if (expanded && recurring) {
       recommendations.push({
-        codigo: 'COMPROMISSO_RECORRENTE', prioridade: 4, titulo: 'Planeje seus compromissos recorrentes',
-        mensagem: 'Há um compromisso recorrente com próxima ocorrência registrada. Pode ser útil reservar esse valor no planejamento do período e pensar em como encaixá-lo nos próximos gastos.',
+        codigo: 'COMPROMISSO_RECORRENTE', prioridade: 4, titulo: 'Planeje uma despesa recorrente',
+        mensagem: 'Você tem uma despesa recorrente com valor estimado. Que tal reservar espaço para ela no seu planejamento?',
         referencias: [`recorrencia:${recurring.id}`], limitacoes: sorted([...input.limitacoes, 'VALOR_RECORRENTE_ESTIMADO_PELOS_ITENS_ATIVOS']),
       });
     }
@@ -115,8 +115,8 @@ export function recomendar(raw: unknown, context: RecommendationContext = {}) {
     // Per-purchase v1 embeds the limit reference in purchase evidence, without
     // a structured validity field: wording conservatively always says current.
     if (input.elegivel && input.disponibilidadeValor === 'DISPONIVEL' && input.valorLiquidoCentavos !== null && input.excessoLimiteCentavos !== null && input.excessoLimiteCentavos > 0 && evidence && evidence.referencias.some(r => r !== `compra:${input.compraId}`)) {
-      recommendations.push({ codigo: 'REVISAR_LIMITE_INDIVIDUAL', prioridade: 2, titulo: 'Observe este gasto acima do limite',
-        mensagem: 'Esta compra registrada ficou acima do limite usado na análise. Vale olhar para esse gasto e pensar em alternativas para evitar novos excessos, sem presumir qual limite estava vigente na data.',
+      recommendations.push({ codigo: 'REVISAR_LIMITE_INDIVIDUAL', prioridade: 2, titulo: 'Esta compra ficou acima da referência',
+        mensagem: 'O valor registrado supera o limite usado nesta análise. Use essa referência para refletir sobre as próximas compras.',
         referencias: sorted(evidence.referencias), limitacoes: sorted([...input.limitacoes, 'VIGENCIA_DO_LIMITE_NAO_COMPROVADA_NESTE_CONTRATO']) });
     }
   }

@@ -63,6 +63,19 @@ test('empty or insufficient history never invents findings or comparisons', () =
   assert.deepEqual(apresentarDescobertas(history()), []);
   assert.deepEqual(apresentarDescobertas(history([row(1)])), []);
 });
+test('texto de recorrências respeita singular, plural e o período selecionado', () => {
+  for (const [count, expected] of [
+    [1, '1 compra vinculada a uma recorrência no período selecionado.'],
+    [3, '3 compras vinculadas a recorrências no período selecionado.'],
+  ]) {
+    const h = history();
+    h.recorrencias.comprasVinculadasAtual = count;
+    const [item] = apresentarDescobertas(h);
+    assert.equal(item.id, 'RECORRENCIAS');
+    assert.equal(item.periodo, '2026-10');
+    assert.equal(item.informacao, expected);
+  }
+});
 test('declarations exclude refusals and absent answers; recurrence is a registered relation', () => {
   const h = history([
     row(1, '2026-10-05', {
@@ -82,7 +95,7 @@ test('declarations exclude refusals and absent answers; recurrence is a register
   ]);
   const findings = apresentarDescobertas(h);
   assert.equal(findings.length, 2);
-  assert.match(findings[0].informacao, /1 respostas conhecidas/);
+  assert.match(findings[0].informacao, /1 resposta de planejamento/);
   assert.ok(findings.every((d) => d.tipo === 'DECLARADO'));
   const recurring = apresentarDescobertas(
     history([row(1, undefined, { recorrenciaId: 9 })]),
@@ -105,7 +118,7 @@ test('valid equal windows permit a factual comparison; excluded records do not c
     history(rows, { cobertura: 'COMPLETA' }),
   );
   assert.equal(findings[0].id, 'FREQUENCIA');
-  assert.match(findings[0].informacao, /2 agora · 1 antes/);
+  assert.match(findings[0].informacao, /2 no período selecionado e 1 no anterior/);
   assert.ok(findings.length <= 2);
   assert.ok(findings.every((d) => d.evidencias.length && d.compraId === null));
 });

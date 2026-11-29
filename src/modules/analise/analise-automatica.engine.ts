@@ -238,10 +238,10 @@ export function avaliarAutomaticamente(
                 : 'Frequência diferente das referências disponíveis',
           mensagem:
             familias.length > 1
-              ? 'Os registros apresentam diferenças de valor e de distribuição ou frequência. Esses sinais não determinam impulsividade.'
+              ? 'Os valores registrados e a distribuição ou a frequência das compras diferem das referências disponíveis. Essas diferenças não determinam impulsividade.'
               : familias[0] === 'VALORES'
-                ? 'O valor ultrapassa uma referência demonstrada nos dados. Isso não determina impulsividade.'
-                : 'Há diferença na frequência ou concentração dos registros. Isso não demonstra perda de controle.',
+                ? 'O valor registrado está acima de uma das referências usadas na análise. Essa comparação não determina impulsividade.'
+                : 'A frequência ou a concentração dos registros difere das referências disponíveis. Essa diferença não determina impulsividade.',
           indicadores: sinais.map((e) => e.indicador),
           familias,
           referencias: sinais.map((e) => ({

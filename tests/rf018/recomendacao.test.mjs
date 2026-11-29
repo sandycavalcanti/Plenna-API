@@ -24,7 +24,7 @@ test('limite individual zero não gera recomendação de ultrapassagem',()=>{
  assert.ok(!recomendar(analysis).recomendacoes.some((recommendation)=>recommendation.codigo==='REVISAR_LIMITE_INDIVIDUAL'));
 });
 test('known individual excess emits evidence-backed recommendation',()=>{
- const r=recomendar(period());assert.equal(r.recomendacoes.length,1);assert.equal(r.recomendacoes[0].codigo,'REVISAR_LIMITE_INDIVIDUAL');assert.ok(r.recomendacoes[0].referencias.includes('compra:1'));assert.match(r.recomendacoes[0].mensagem,/atualmente/);
+ const r=recomendar(period());assert.equal(r.recomendacoes.length,1);assert.equal(r.recomendacoes[0].codigo,'REVISAR_LIMITE_INDIVIDUAL');assert.ok(r.recomendacoes[0].referencias.includes('compra:1'));assert.match(r.recomendacoes[0].mensagem,/limite atual/);
 });
 test('exact limit has no recommendation and no arbitrary budget proximity threshold',()=>{
  assert.equal(recomendar(period({compras:[row({valorLiquido:80})]})).estado,'SEM_RECOMENDACOES_ELEGIVEIS');
