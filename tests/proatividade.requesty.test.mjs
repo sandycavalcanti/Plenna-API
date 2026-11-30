@@ -13,8 +13,8 @@ process.env.AI_PROACTIVITY_ENABLED = 'true';
 process.env.AI_PROACTIVITY_AI_ENABLED = 'true';
 process.env.AI_PROACTIVITY_EXTERNAL_APPROVED = 'true';
 
-const { createAIProvider } = await import('../.tmp-phase4-compile/src/modules/email/ai-provider.factory.js');
-const { createApprovedProactiveMessageService } = await import('../.tmp-phase4-compile/src/modules/proatividade/proatividade.text.js');
+const { createAIProvider } = await import('../src/modules/email/ai-provider.factory.ts');
+const { createApprovedProactiveMessageService } = await import('../src/modules/proatividade/proatividade.text.ts');
 
 const facts = {
   tipo: 'ATENCAO_META',

@@ -39,6 +39,7 @@ export type RecommendationRepository = {
   findById(userId: number, id: number): Promise<RecommendationRecord | null>;
   findByKey(userId: number, key: string): Promise<RecommendationRecord | null>;
   create(data: Omit<RecommendationRecord, 'ai_recomendacao_id'>): Promise<RecommendationRecord>;
+  renewExpired?: (userId: number, key: string, data: Omit<RecommendationRecord, 'ai_recomendacao_id'>, now: Date) => Promise<RecommendationRecord | null>;
   updateStatus(userId: number, id: number, status: 'VISUALIZADA' | 'DESCARTADA'): Promise<boolean>;
 };
 
@@ -88,6 +89,29 @@ export class PrismaRecommendationRepository implements RecommendationRepository 
 
   create(data: Omit<RecommendationRecord, 'ai_recomendacao_id'>) {
     return this.db.tb_ai_recomendacao.create({ data: data as Prisma.tb_ai_recomendacaoUncheckedCreateInput, select: recommendationSelect }) as Promise<RecommendationRecord>;
+  }
+
+  async renewExpired(userId: number, key: string, data: Omit<RecommendationRecord, 'ai_recomendacao_id'>, now: Date) {
+    const result = await this.db.tb_ai_recomendacao.updateMany({
+      where: {
+        usuario_id: userId,
+        ai_recomendacao_chave: key,
+        ai_recomendacao_status: { not: 'DESCARTADA' },
+        ai_recomendacao_historico_id: null,
+        ai_recomendacao_data_expiracao: { lte: now },
+      },
+      data: {
+        ai_recomendacao_tipo: data.ai_recomendacao_tipo,
+        ai_recomendacao_titulo: data.ai_recomendacao_titulo,
+        ai_recomendacao_texto: data.ai_recomendacao_texto,
+        ai_recomendacao_evidencias: data.ai_recomendacao_evidencias,
+        ai_recomendacao_status: 'NOVA',
+        ai_recomendacao_data_expiracao: data.ai_recomendacao_data_expiracao,
+        ai_recomendacao_data_criacao: data.ai_recomendacao_data_criacao,
+      },
+    });
+    if (result.count !== 1) return null;
+    return this.findByKey(userId, key);
   }
 
   async updateStatus(userId: number, id: number, status: 'VISUALIZADA' | 'DESCARTADA') {
@@ -260,7 +284,17 @@ export class RecommendationService {
         if (!isUniqueError(error)) throw new AppError('Não foi possível persistir a recomendação', 500);
         const existing = await this.repository.findByKey(userId, key);
         if (existing && existing.ai_recomendacao_status !== 'DESCARTADA' && (!existing.ai_recomendacao_data_expiracao || existing.ai_recomendacao_data_expiracao > now)) persisted.push(existing);
-        else continue;
+        else if (
+          existing
+          && existing.ai_recomendacao_status !== 'DESCARTADA'
+          && existing.ai_recomendacao_historico_id === null
+          && existing.ai_recomendacao_data_expiracao
+          && existing.ai_recomendacao_data_expiracao <= now
+          && this.repository.renewExpired
+        ) {
+          const renewed = await this.repository.renewExpired(userId, key, data, now);
+          if (renewed) persisted.push(renewed);
+        }
       }
     }
     return { estado: result.estado, itens: options.persist === false ? preview : persisted.map(serialize) };

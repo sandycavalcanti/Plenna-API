@@ -11,11 +11,10 @@ process.env.GOOGLE_REDIRECT_URI = 'https://example.test/callback';
 process.env.JWT_SECRET = 'automation-jwt-secret';
 process.env.CRON_SECRET = 'cron-secret';
 
-const compiled = '../.tmp-automation-compile/src/modules/';
-const { AutomationJobService } = await import(`${compiled}automacao/automacao.service.js`);
-const { AutomationController } = await import(`${compiled}automacao/automacao.controller.js`);
-const { env } = await import(`${compiled}../lib/env.js`);
-const { CONSENTIMENTO_CODIGOS } = await import(`${compiled}consentimento/consentimento.constants.js`);
+const { AutomationJobService } = await import('../src/modules/automacao/automacao.service.ts');
+const { AutomationController } = await import('../src/modules/automacao/automacao.controller.ts');
+const { env } = await import('../src/lib/env.ts');
+const { CONSENTIMENTO_CODIGOS } = await import('../src/modules/consentimento/consentimento.constants.ts');
 
 function settings(overrides = {}) {
   return {

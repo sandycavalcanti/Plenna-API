@@ -5,9 +5,9 @@ process.env.AI_PROACTIVITY_ENABLED = 'true';
 process.env.AI_PROACTIVITY_AI_ENABLED = 'false';
 process.env.AI_PROACTIVITY_EXTERNAL_APPROVED = 'false';
 
-const { ProactiveMessageService, createApprovedProactiveMessageService } = await import('../.tmp-phase4-compile/src/modules/proatividade/proatividade.text.js');
-const { ProactivityService, isQuietHours } = await import('../.tmp-phase4-compile/src/modules/proatividade/proatividade.service.js');
-const { PrismaProactivityRepository } = await import('../.tmp-phase4-compile/src/modules/proatividade/proatividade.repository.js');
+const { ProactiveMessageService, createApprovedProactiveMessageService } = await import('../src/modules/proatividade/proatividade.text.ts');
+const { ProactivityService, isQuietHours } = await import('../src/modules/proatividade/proatividade.service.ts');
+const { PrismaProactivityRepository } = await import('../src/modules/proatividade/proatividade.repository.ts');
 
 function candidate(overrides = {}) {
   return {
