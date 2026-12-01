@@ -13,7 +13,7 @@ import type { ExtractedPurchase, ExtractedPurchaseItem, NormalizedEmail } from '
 import { EmailPurchaseExtractor } from './email-purchase.extractor.js';
 import { PaymentMethodResolver } from '../forma-pagamento/payment-method.resolver.js';
 import { buildPurchaseUpdate, findReconciliationMatch, type ReconciliationPurchase } from './purchase-reconciliation.service.js';
-import { buildNestedPurchaseItems, buildPersistedPurchaseItems, isPersistablePurchaseItem, persistPurchaseItems, shouldPersistPurchaseItems } from './purchase-items.persistence.js';
+import { buildNestedPurchaseItems, buildPersistedPurchaseItems, isPersistablePurchaseItem, persistPurchaseItems, selectNewPurchaseItems, shouldPersistPurchaseItems } from './purchase-items.persistence.js';
 import { buildPurchaseExtractionPrompt, buildPurchaseEvidenceText, isPositivePurchaseComponent, needsAiEnrichment, normalizePositiveComponentPrices, normalizePurchaseItemPrices, reconcilePurchaseTotal, resolveSafeSingleItemPrice } from './email-purchase.enrichment.js';
 import { parseFiscalAttachments, mergePurchaseSources, type FiscalSourceResults } from './purchase-source.merge.js';
 import { processFiscalLinks } from './fiscal-link.processor.js';
@@ -330,6 +330,16 @@ function logTestEmailFlow(message: GmailMessageDetail, values: Record<string, un
   console.info('[TestEmailFlow]', { testMarker, ...values });
 }
 
+function aiFailureCategory(error: unknown) {
+  if (error instanceof AIRateLimitError) return 'rate_limit';
+  const code = typeof error === 'object' && error !== null && 'code' in error
+    ? (error as { code?: unknown }).code
+    : null;
+  return ['timeout', 'empty', 'unavailable', 'failure', 'invalid_json', 'invalid_json_schema', 'execution'].includes(String(code))
+    ? String(code)
+    : 'failure';
+}
+
 /**
  * Obtém o estabelecimento de uma propaganda sem depender de IA.
  * O display name do remetente é a evidência principal; o domínio só é usado
@@ -394,8 +404,17 @@ async function resolveExistingPurchase(userId: number, message: GmailMessageDeta
 
   const update = buildPurchaseUpdate(match.purchase, extracted, paymentMethodId);
   const candidateItems = await buildPersistedPurchaseItems(extracted.items, prisma);
-  const itemsToPersist = shouldPersistPurchaseItems(match.purchase.tb_compra_item.length, candidateItems)
-    ? candidateItems
+  const existingItems = await buildPersistedPurchaseItems(match.purchase.tb_compra_item.map((item) => ({
+    name: item.compra_item_nome,
+    quantity: item.compra_item_quantidade === null ? null : Number(item.compra_item_quantidade),
+    unit: null,
+    unitPrice: Number(item.compra_item_valor),
+    totalPrice: null,
+    categoryName: null,
+  })), prisma);
+  const newCandidateItems = selectNewPurchaseItems(existingItems, candidateItems);
+  const itemsToPersist = shouldPersistPurchaseItems(match.purchase.tb_compra_item.length, newCandidateItems)
+    ? newCandidateItems
     : [];
   if (Object.keys(update).length === 0 && itemsToPersist.length === 0 && match.purchase.compra_status !== 'CONFIRMADA') {
     return { reconciled: match.purchase };
@@ -441,6 +460,7 @@ export async function createCompraFromMessage(
   const deterministic = buildExtractedPurchase(message, supplemental);
   let aiPurchase: AIExtractedPurchase | null = null;
   let aiAttempted = false;
+  let aiFailure: string | null = null;
   const extractor = aiProvider && 'extractPurchase' in aiProvider
     ? aiProvider as AIProvider & AIPurchaseExtractionProvider
     : null;
@@ -448,8 +468,10 @@ export async function createCompraFromMessage(
     aiAttempted = true;
     try {
       aiPurchase = await extractor.extractPurchase(buildPurchaseExtractionPrompt(normalizedEmail));
-    } catch {
+    } catch (error) {
       aiPurchase = null;
+      aiFailure = aiFailureCategory(error);
+      console.info('[PurchaseAI]', { failureCategory: aiFailure });
     }
   }
 
@@ -567,6 +589,7 @@ export async function createCompraFromMessage(
     classificationPath,
     deterministicItemsCount: deterministic.items.length,
     aiAttempted,
+    aiFailureCategory: aiFailure,
     aiItemsCount: aiPurchase?.items.length ?? 0,
     gmailFiscalDocumentsCount: attachmentFiscal.nfe.length + attachmentFiscal.danfe.length,
     fiscalLinkDocumentsCount: linkFiscal.nfe.length + linkFiscal.danfe.length,

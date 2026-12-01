@@ -3,6 +3,7 @@ import type {
   EmailLink,
   NormalizedEmail,
 } from './email-contracts.js';
+import { EmailPurchaseExtractor } from './email-purchase.extractor.js';
 
 type GmailBody = {
   data?: unknown;
@@ -169,6 +170,34 @@ function collectParts(value: unknown, textParts: string[], htmlParts: string[], 
   for (const nestedPart of nestedParts) collectParts(nestedPart, textParts, htmlParts, attachments);
 }
 
+function representationItemCount(text: string | null) {
+  if (!text?.trim()) return 0;
+  return EmailPurchaseExtractor.extract({
+    id: 'gmail-normalizer-diagnostic',
+    threadId: null,
+    subject: null,
+    from: null,
+    to: null,
+    snippet: null,
+    internalDate: null,
+    labelIds: [],
+    textBody: text,
+    htmlBody: null,
+    links: [],
+    attachments: [],
+  }).items.length;
+}
+
+function selectRichestRepresentation(representations: Array<{ text: string; source: 'TEXT' | 'HTML'; index: number }>) {
+  return representations.reduce<{ text: string; source: 'TEXT' | 'HTML'; index: number } | null>((selected, candidate) => {
+    if (!selected) return candidate;
+    const candidateItems = representationItemCount(candidate.text);
+    const selectedItems = representationItemCount(selected.text);
+    if (candidateItems > selectedItems || (candidateItems === selectedItems && candidate.text.length > selected.text.length)) return candidate;
+    return selected;
+  }, null);
+}
+
 export function normalizeGmailMessage(message: GmailRawMessage): NormalizedEmail {
   const textParts: string[] = [];
   const htmlParts: string[] = [];
@@ -176,8 +205,28 @@ export function normalizeGmailMessage(message: GmailRawMessage): NormalizedEmail
   collectParts(message.payload, textParts, htmlParts, attachments);
   const payload = asRecord(message.payload) as GmailPart | null;
 
-  const htmlBody = htmlParts[0] ?? null;
-  const textBody = textParts[0] ?? (htmlBody ? htmlToText(htmlBody) || null : null);
+  const htmlRepresentations = htmlParts
+    .map((html, index) => ({ text: htmlToText(html), html, index }))
+    .filter((candidate): candidate is { text: string; html: string; index: number } => Boolean(candidate.text));
+  const representations = [
+    ...textParts.map((text, index) => ({ text, source: 'TEXT' as const, index })),
+    ...htmlRepresentations.map((candidate) => ({ text: candidate.text, source: 'HTML' as const, index: candidate.index })),
+  ];
+  const selected = selectRichestRepresentation(representations);
+  const selectedHtml = htmlRepresentations.find((candidate) => candidate.index === selected?.index && selected.source === 'HTML');
+  const htmlBody = selectedHtml?.html ?? htmlParts[0] ?? null;
+  const textBody = selected?.text ?? null;
+  console.info('[GmailNormalization]', {
+    textPartsCount: textParts.length,
+    htmlPartsCount: htmlParts.length,
+    textPartLengths: textParts.map((text) => text.length),
+    htmlTextLengths: htmlRepresentations.map((candidate) => candidate.text.length),
+    textPartItems: textParts.map((text) => representationItemCount(text)),
+    htmlPartItems: htmlRepresentations.map((candidate) => representationItemCount(candidate.text)),
+    selectedRepresentation: selected?.source ?? 'NONE',
+    selectedTextLength: textBody?.length ?? 0,
+    selectedItems: textBody ? representationItemCount(textBody) : 0,
+  });
   const labelIds = Array.isArray(message.labelIds)
     ? message.labelIds.filter((label): label is string => typeof label === 'string')
     : [];

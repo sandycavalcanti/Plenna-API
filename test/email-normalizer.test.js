@@ -59,6 +59,33 @@ test('mantem tabela ecommerce legivel', () => {
   assert.match(result.textBody, /Pix/);
 });
 
+test('preserva todas as linhas e precos da tabela Tech Store', () => {
+  const result = normalizeGmailMessage({
+    id: 'tech-store',
+    payload: htmlPart('<table><tr><th>Produto</th><th>Quantidade</th><th>Valor</th></tr><tr><td>Mouse Gamer RGB</td><td>1</td><td>R$ 149,90</td></tr><tr><td>Teclado Mecânico</td><td>1</td><td>R$ 229,90</td></tr><tr><td>Mousepad XL</td><td>1</td><td>R$ 69,90</td></tr><tr><td>Frete</td><td>R$ 18,50</td></tr><tr><td>Desconto</td><td>R$ 30,00</td></tr><tr><td>Total pago</td><td>R$ 438,20</td></tr></table>'),
+  });
+  for (const value of ['Mouse Gamer RGB', 'Teclado Mecânico', 'Mousepad XL', 'R$ 149,90', 'R$ 229,90', 'R$ 69,90', 'R$ 18,50', 'R$ 30,00', 'R$ 438,20']) {
+    assert.ok(result.textBody.includes(value), value);
+  }
+});
+
+test('prefere HTML completo quando text plain e apenas resumo', () => {
+  const result = normalizeGmailMessage({
+    id: 'tech-store-divergente',
+    payload: {
+      mimeType: 'multipart/alternative',
+      parts: [
+        textPart('Compra aprovada\nTotal pago: R$ 438,20\nPagamento: Pix'),
+        htmlPart('<table><tr><th>Produto</th><th>Quantidade</th><th>Valor</th></tr><tr><td>Mouse Gamer RGB</td><td>1</td><td>R$ 149,90</td></tr><tr><td>Teclado Mecânico</td><td>1</td><td>R$ 229,90</td></tr><tr><td>Mousepad XL</td><td>1</td><td>R$ 69,90</td></tr><tr><td>Frete</td><td>R$ 18,50</td></tr><tr><td>Desconto</td><td>R$ 30,00</td></tr><tr><td>Total pago</td><td>R$ 438,20</td></tr></table>'),
+      ],
+    },
+  });
+  assert.match(result.textBody, /Mouse Gamer RGB/);
+  assert.match(result.textBody, /Teclado Mecânico/);
+  assert.match(result.textBody, /Mousepad XL/);
+  assert.match(result.textBody, /R\$ 438,20/);
+});
+
 test('extrai link sem acessar o href', () => {
   const result = normalizeGmailMessage({ id: 'link', payload: htmlPart('<a href="https://example.com/nf/order123">Baixar nota fiscal</a>') });
   assert.deepEqual(result.links, [{ text: 'Baixar nota fiscal', href: 'https://example.com/nf/order123' }]);

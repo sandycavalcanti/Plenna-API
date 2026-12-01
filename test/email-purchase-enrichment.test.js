@@ -172,6 +172,16 @@ test('needsAiEnrichment identifica lacunas e compra completa', () => {
   })), false);
 });
 
+test('needsAiEnrichment nao considera lista parcial suficiente', () => {
+  assert.equal(needsAiEnrichment(purchase({
+    establishment: 'Tech Store',
+    orderNumber: 'TECH-123',
+    totalAmount: 438.20,
+    paymentMethod: { rawName: 'Pix' },
+    items: [{ name: 'Mouse Gamer RGB', quantity: 1, unitPrice: 149.90, totalPrice: null, categoryName: null }],
+  })), true);
+});
+
 test('merge preserva determinístico em conflito e não duplica evidência', () => {
   const deterministic = purchase({
     establishment: 'C&A',
@@ -282,6 +292,18 @@ test('merge encontra produto correspondente entre varios itens da IA e anexa com
   assert.equal(result.items.length, 2);
   assert.equal(result.items[0].unitPrice, 249.9);
   assert.equal(result.items[1].name, 'Taxa de entrega');
+});
+
+test('merge aceita produto adicional da IA somente quando nome e preco aparecem no texto', () => {
+  const result = mergeExtractedPurchase(purchase({
+    items: [{ name: 'Mouse Gamer RGB', quantity: 1, unitPrice: 149.90, totalPrice: null, categoryName: null }],
+  }), aiPurchase({
+    items: [
+      { name: 'Mouse Gamer RGB', quantity: 1, unitPrice: 149.90, totalPrice: null, categoryName: null },
+      { name: 'Teclado Mecânico', quantity: 1, unitPrice: 229.90, totalPrice: null, categoryName: null },
+    ],
+  }), 'Mouse Gamer RGB R$ 149,90 Teclado Mecânico R$ 229,90');
+  assert.deepEqual(result.items.map((item) => item.name), ['Mouse Gamer RGB', 'Teclado Mecânico']);
 });
 
 test('normaliza preco de taxa explicitamente associada no texto', () => {

@@ -297,6 +297,36 @@ function extractItems(text: string, evidence: ExtractionEvidence[]): ExtractedPu
     addEvidence(evidence, { field: 'items', rawLabel: 'quantidade', context: quantityCandidate.context });
   }
 
+  // Em tabelas HTML a quantidade costuma aparecer apenas como uma célula
+  // numérica, sob um cabeçalho único. Nesse caso a linearização vira
+  // "nome / quantidade / preço" para cada linha, sem repetir o rótulo.
+  // Reconhecemos somente essa forma estrita para não transformar valores de
+  // frete, desconto ou recomendações em produtos.
+  for (let index = 1; index < lines.length - 1; index += 1) {
+    const quantityMatch = lines[index].match(/^\d+(?:[.,]\d+)?$/);
+    if (!quantityMatch) continue;
+
+    const quantity = Number(quantityMatch[0].replace(',', '.'));
+    const name = lines[index - 1]?.trim();
+    const priceMatch = lines[index + 1]?.match(new RegExp(`^(?:r\\$\\s*)?(${MONEY_VALUE})$`, 'i'));
+    const price = priceMatch?.[1] ? parseMoney(priceMatch[1]) : null;
+    if (!name || !price || !Number.isFinite(quantity) || quantity <= 0) continue;
+    if (isPurchaseBlockBoundary(name) || isItemLabel(name) || isItemAttribute(name)) continue;
+
+    const normalizedName = normalize(name);
+    if (handledNames.has(normalizedName)) continue;
+    handledNames.add(normalizedName);
+    items.push({
+      name,
+      quantity,
+      unit: null,
+      unitPrice: quantity === 1 ? price : null,
+      totalPrice: quantity > 1 ? price : null,
+      categoryName: null,
+    });
+    addEvidence(evidence, { field: 'items', rawLabel: 'item', context: name });
+  }
+
   return items;
 }
 

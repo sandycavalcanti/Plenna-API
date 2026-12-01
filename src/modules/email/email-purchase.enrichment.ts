@@ -78,14 +78,18 @@ export function normalizePurchaseItemPrices(purchase: ExtractedPurchase): Extrac
 }
 
 export function needsAiEnrichment(purchase: ExtractedPurchase) {
-  // Um item identificado, mas sem nome e preco unitario validos, ainda e uma lacuna.
+  // A existencia de um unico item persistivel nao prova que a lista esta
+  // completa. A soma precisa cobrir o total (frete e desconto incluidos),
+  // caso contrario a IA ainda pode preencher itens ausentes.
   const hasPersistableItem = purchase.items.some(isPersistablePurchaseItem);
+  const financiallyCovered = reconcilePurchaseTotal(purchase.totalAmount, purchase.items, purchase.discountAmount);
   return Boolean(
     !textOrNull(purchase.establishment)
     || !textOrNull(purchase.orderNumber)
     || purchase.totalAmount === null
     || !textOrNull(purchase.paymentMethod.rawName)
     || !hasPersistableItem
+    || !financiallyCovered
   );
 }
 
@@ -253,6 +257,13 @@ function normalizeItemName(value: string | null) {
   return normalizeComparable(value?.trim() ?? '');
 }
 
+function aiItemSupportedByText(item: ExtractedPurchaseItem, sourceText: string) {
+  const name = normalizeItemName(item.name);
+  if (!name || !sourceText || !normalizeComparable(sourceText).includes(name)) return false;
+  const amount = item.unitPrice ?? item.totalPrice;
+  return amount !== null && amountIsSupportedByText(amount, sourceText);
+}
+
 /**
  * Completa somente um item deterministico incompleto quando a IA retornou
  * exatamente o mesmo nome. Dados determinísticos preenchidos permanecem prioritarios.
@@ -348,8 +359,12 @@ export function mergeExtractedPurchase(deterministic: ExtractedPurchase, ai: AIE
     const newComponents = remainingAiItems
       .filter((item) => isPositivePurchaseComponent(item))
       .filter((item) => !merged.items.some((existing) => samePositiveComponent(existing, item)));
-    if (newComponents.length > 0) {
-      merged.items.push(...newComponents);
+    const newSupportedProducts = remainingAiItems
+      .filter((item) => !isPositivePurchaseComponent(item))
+      .filter((item) => aiItemSupportedByText(item, sourceText))
+      .filter((item) => !merged.items.some((existing) => normalizeItemName(existing.name) === normalizeItemName(item.name)));
+    if (newComponents.length > 0 || newSupportedProducts.length > 0) {
+      merged.items.push(...newComponents, ...newSupportedProducts);
       addAiEvidence(merged, 'items');
     }
   }

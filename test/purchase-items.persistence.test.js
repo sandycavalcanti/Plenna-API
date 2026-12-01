@@ -6,6 +6,7 @@ const {
   buildPersistedPurchaseItems,
   isPersistablePurchaseItem,
   persistPurchaseItems,
+  selectNewPurchaseItems,
   shouldPersistPurchaseItems,
 } = await import('../dist/src/modules/email/purchase-items.persistence.js');
 const { normalizePurchaseItemPrices } = await import('../dist/src/modules/email/email-purchase.enrichment.js');
@@ -155,8 +156,18 @@ test('nested create carrega os campos corretos do item', () => {
 test('itens so devem ser persistidos quando a compra ainda nao possui itens', () => {
   const items = [{ categoria_id: null, compra_item_nome: 'Produto', compra_item_valor: 10, compra_item_quantidade: null, compra_item_unidade_medida: null }];
   assert.equal(shouldPersistPurchaseItems(0, items), true);
-  assert.equal(shouldPersistPurchaseItems(1, items), false);
+  assert.equal(shouldPersistPurchaseItems(1, items), true);
   assert.equal(shouldPersistPurchaseItems(0, []), false);
+});
+
+test('complementa somente itens ausentes sem duplicar reconciliacao', () => {
+  const existing = [{ categoria_id: null, compra_item_nome: 'Mouse Gamer RGB', compra_item_valor: 149.90, compra_item_quantidade: 1, compra_item_unidade_medida: null }];
+  const candidates = [
+    existing[0],
+    { categoria_id: null, compra_item_nome: 'Teclado Mecânico', compra_item_valor: 229.90, compra_item_quantidade: 1, compra_item_unidade_medida: null },
+  ];
+  const result = selectNewPurchaseItems(existing, candidates);
+  assert.deepEqual(result.map((item) => item.compra_item_nome), ['Teclado Mecânico']);
 });
 
 test('persistPurchaseItems associa todos os itens a compra', async () => {

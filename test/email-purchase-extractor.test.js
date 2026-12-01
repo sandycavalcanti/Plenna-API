@@ -270,6 +270,26 @@ test('extrai tres produtos de blocos consecutivos sem confundir subtotal', () =>
   ]);
 });
 
+test('extrai tres produtos de tabela HTML com cabecalho unico e componentes financeiros', () => {
+  const result = EmailPurchaseExtractor.extract(email([
+    'Produto', 'Quantidade', 'Valor',
+    'Mouse Gamer RGB', '1', 'R$ 149,90',
+    'Teclado Mecânico', '1', 'R$ 229,90',
+    'Mousepad XL', '1', 'R$ 69,90',
+    'Frete', 'R$ 18,50',
+    'Desconto', 'R$ 30,00',
+    'Total pago', 'R$ 438,20',
+  ].join('\n')));
+  assert.deepEqual(result.items.slice(0, 3).map((item) => [item.name, item.unitPrice]), [
+    ['Mouse Gamer RGB', 149.9],
+    ['Teclado Mecânico', 229.9],
+    ['Mousepad XL', 69.9],
+  ]);
+  assert.equal(result.items.find((item) => item.name === 'Frete')?.unitPrice, 18.5);
+  assert.equal(result.discountAmount, 30);
+  assert.equal(result.totalAmount, 438.2);
+});
+
 test('extrai produto e taxa mas ignora recomendacoes sem quantidade', () => {
   const result = EmailPurchaseExtractor.extract(email([
     'Jaqueta Jeans Oversized', 'Cor: Azul', 'Tamanho: M', 'Quantidade: 1', 'R$ 249,90',

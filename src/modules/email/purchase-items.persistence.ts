@@ -99,7 +99,33 @@ export function buildNestedPurchaseItems(items: PersistedPurchaseItem[]) {
  * persistidos. A primeira carga e a unica oportunidade automatica de inserir.
  */
 export function shouldPersistPurchaseItems(existingItemCount: number, items: PersistedPurchaseItem[]) {
-  return existingItemCount === 0 && items.length > 0;
+  // A reconciled purchase may be incomplete. The caller removes exact
+  // duplicates before calling this guard, so a non-empty list is safe to add.
+  return items.length > 0;
+}
+
+function comparableName(value: string) {
+  return value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+}
+
+function samePersistedItem(left: PersistedPurchaseItem, right: PersistedPurchaseItem) {
+  const leftQuantity = left.compra_item_quantidade === null ? null : Number(left.compra_item_quantidade);
+  const rightQuantity = right.compra_item_quantidade === null ? null : Number(right.compra_item_quantidade);
+  return comparableName(left.compra_item_nome) === comparableName(right.compra_item_nome)
+    && Number(left.compra_item_valor) === Number(right.compra_item_valor)
+    && leftQuantity === rightQuantity;
+}
+
+/** Retorna apenas itens ainda ausentes, preservando a deduplicação da reconciliação. */
+export function selectNewPurchaseItems(existing: PersistedPurchaseItem[], candidates: PersistedPurchaseItem[]) {
+  const known = [...existing];
+  const additions: PersistedPurchaseItem[] = [];
+  for (const candidate of candidates) {
+    if (known.some((item) => samePersistedItem(item, candidate))) continue;
+    known.push(candidate);
+    additions.push(candidate);
+  }
+  return additions;
 }
 
 export type PurchaseItemWriteRepository = {
